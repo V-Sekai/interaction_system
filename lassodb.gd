@@ -23,8 +23,76 @@ class PointOfInterest:
 			db_.remove_point(self)
 
 	func get_origin_pos() -> Vector3:
-		if origin:
-			return origin.global_position
+		return origin.global_position
+
+	func get_origin_transformed_pos(source: Transform3D) -> Vector3:
+		#var local_source = source.origin * origin.global_transform
+		var pos: Vector3 = origin.global_position
+		# var canvas_item := origin.get(&"canvas_item") as CanvasItem
+		var aabb: AABB
+		if origin.has_method(&"get_aabb"):
+			aabb = origin.get_aabb() as AABB
+			#if not aabb.get_center().is_zero_approx():
+			#	pos += origin.global_basis * aabb.get_center()
+		#if canvas_item != null:
+		#	# store local variable to workaround missing vec2->vec3 conversion
+		#	var dims_vec2 := canvas_item.get_viewport_rect().size
+		#	dims = Vector3(dims_vec2.x, dims_vec2.y, 0.0)
+		if aabb.size.is_zero_approx():
+			return pos * source
+
+		# TODO: Switch to using AABB instead of local_pos.clamp()
+		# THEN ... we can use
+		# var ray_intersect = aabb.intersects_ray(source.origin * origin.global_transform, origin.global_basis * Vector3(0,0,-1))
+
+		var source_pos: Vector3 = pos * source
+
+		var closest_box_point: Vector3
+		#var local_pos: Vector3 = (source * Vector3(0, 0, source_pos.z)) * origin.global_transform # inverse??
+		#print(local_pos)
+		#var closest_box_point := local_pos.clamp(-0.5 * dims, 0.5 * dims)
+		var closest_box_point_var: Variant = AABB(aabb.position * Vector3(100,100,1), aabb.size * Vector3(100,100,1)).intersects_ray(
+			source.origin * origin.global_transform,
+			((source.basis * Vector3.FORWARD) * origin.global_basis).normalized())
+		if typeof(closest_box_point_var) == TYPE_VECTOR3:
+			closest_box_point = closest_box_point_var as Vector3
+		else:
+			closest_box_point = (source * Vector3(0, 0, source_pos.z)) * origin.global_transform # inverse??
+		closest_box_point = closest_box_point.clamp(-0.5 * aabb.size, 0.5 * aabb.size)
+
+		pos += origin.global_basis * closest_box_point
+
+		#var dim_matrix = Basis.from_scale(dims)
+		#var source_dim_matrix: Basis = (origin.global_basis * dim_matrix) * source.basis
+		#source_dim_matrix 
+		#var z_axis = (origin.global_basis.inverse() * source.basis * Vector3.BACK).normalized()
+		return pos * source
+
+	func BORKEN_get_origin_pos(source: Transform3D) -> Vector3:
+		# Botched attempt.
+		
+		# The issue is there is a position check AND an angle check... we really want to fix the angle chec
+		# You can't fix the source position since even a tiny offset would mess up all the math
+		# so we need to fix the angle and assist that check...
+		'''
+		var origin_width: float = origin.get_meta("width") or 0
+		var origin_height: float = origin.get_meta("height") or 0
+		if origin_width > 0 or origin_height > 0:
+			var source_in_local: Vector3 = source.origin * origin.global_transform
+			var subtract_axis: Vector3
+			if source_in_local.x > origin_width - origin_height:
+				source_in_local.x -= origin_width - origin_height
+			if source_in_local.x < -(origin_width - origin_height):
+				source_in_local.x += origin_width - origin_height
+			if source_in_local.y > origin_width - origin_height:
+				source_in_local.x -= origin_width - origin_height
+			if source_in_local.x < -(origin_width - origin_height):
+				source_in_local.x += origin_width - origin_height
+				subtract_axis = Vector3(origin_width - origin_height, 0, 0)
+			else:
+				subtract_axis = Vector3(0, origin_height - origin_width, 0)
+		var ret = origin.global_position
+		'''
 		return Vector3.ZERO
 
 	func is_valid_origin() -> bool:
@@ -52,11 +120,13 @@ func calc_top_two_snapping_power(source: Transform3D, current_snap: Node,
 		min_snap_score: float) -> Array:
 	var output: Array
 	var first: PointOfInterest
+	var first_local: Vector3
 	var second: PointOfInterest
+	var second_local: Vector3
 	for pt in point_set:
 		var next := pt as PointOfInterest
 		if next and next.is_valid_origin() and next.snapping_enabled:
-			var point_local: Vector3 = next.get_origin_pos() * source
+			var point_local: Vector3 = next.get_origin_transformed_pos(source)
 			var euclidian_dist: float = point_local.length()
 			var angular_dist: float = point_local.angle_to(Vector3(0, 0, -1))
 			var rejection_length: float = Vector3(point_local[0], point_local[1], 0).length()
@@ -72,6 +142,7 @@ func calc_top_two_snapping_power(source: Transform3D, current_snap: Node,
 				if next.snap_locked and snap_lock:
 					next.last_snap_score = snapping_power
 					first = next;
+					first_local = point_local
 					second = null
 					break
 
@@ -81,12 +152,17 @@ func calc_top_two_snapping_power(source: Transform3D, current_snap: Node,
 
 			if first == null or first.last_snap_score < next.last_snap_score:
 				second = first;
+				second_local = first_local
 				first = next;
+				first_local = point_local
 			elif second == null || second.last_snap_score < next.last_snap_score:
 				second = next
+				second_local = point_local
 
 	output.push_back(first)
 	output.push_back(second)
+	output.push_back(source * first_local)
+	output.push_back(source * second_local)
 	return output
 
 
