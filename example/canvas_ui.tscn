@@ -6,6 +6,8 @@
 [ext_resource type="Script" uid="uid://q5rhgc8bebfh" path="res://addons/canvas_plane/canvas_plane.gd" id="4_dcmwr"]
 [ext_resource type="Script" uid="uid://speak4d30mh3" path="res://addons/canvas_plane/canvas_3d_anchor.gd" id="5_4rihq"]
 [ext_resource type="Script" uid="uid://cwbynhaqs5j5j" path="res://addons/interaction_system/interaction_manager.gd" id="6_svps2"]
+[ext_resource type="Script" uid="uid://1kfm5cbgymph" path="res://addons/interaction_system/xr_mouse_controller.gd" id="8_0pbht"]
+[ext_resource type="Script" uid="uid://bm1ylqlge7cjt" path="res://addons/interaction_system/xr_controller_interaction_helper.gd" id="8_vbsi2"]
 
 [sub_resource type="GDScript" id="GDScript_ib35r"]
 script/source = "extends Button
@@ -249,6 +251,12 @@ script = ExtResource("6_svps2")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Node3D" unique_id=1485993691]
 mesh = SubResource("SphereMesh_a6amb")
+
+[node name="XRControllerInteractionHelper" type="Node" parent="." unique_id=320956800]
+script = ExtResource("8_vbsi2")
+
+[node name="XRMouseController" type="Node" parent="." unique_id=763967477]
+script = ExtResource("8_0pbht")
 
 [connection signal="focus_entered" from="Level (Primary)/Node3D/Button" to="Level (Primary)/Node3D/Button" method="_on_focus_entered"]
 [connection signal="focus_exited" from="Level (Primary)/Node3D/Button" to="Level (Primary)/Node3D/Button" method="_on_focus_exited"]

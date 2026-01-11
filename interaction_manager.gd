@@ -74,7 +74,9 @@ func handle_pointer_moved(pointer_3d_transform: Transform3D, near_clip: float, r
 		print("Fail raycast")
 		return
 	var position3D := position3Dv as Vector3
-	#print(position3D)
+	handle_pointer_moved_3d(position3D, ray_normal)
+
+func handle_pointer_moved_3d(position3D: Vector3, ray_normal: Vector3) -> void:
 	#print(camera.project_ray_origin(position2D))
 	(get_child(0) as Node3D).global_position = position3D
 	var top_two = lasso_db.calc_top_two_snapping_power(
@@ -145,6 +147,7 @@ var event_index: int = get_instance_id()
 
 
 func handle_mouse_motion(global_pos: Vector2):
+	mouse_global_pos = global_pos
 	#var position2D: Vector2 = get_viewport().get_mouse_position()
 	var position2D: Vector2 = mouse_global_pos
 	var camera: Camera3D = get_viewport().get_camera_3d()
@@ -154,6 +157,11 @@ func handle_mouse_motion(global_pos: Vector2):
 	handle_pointer_moved(camera.global_transform, camera.near, ray_origin, ray_normal)
 
 
+# FIXME: We need to allow multiple mouse cursors, which Godot's input system is not designed for.
+# So we should ask the caller to pass in the coordinate for each event
+# And delegate our own MOUSE_ENTERED and MOUSE_EXITED signals for each control.
+
+# For example, a user should be able to select a different slider with each hand.
 func handle_mouse_button(mb: InputEventMouseButton):
 	var center = last_coord # last_canvas_item.get_global_transform().origin
 	var ev := InputEventMouseButton.new()
@@ -167,7 +175,6 @@ func handle_mouse_button(mb: InputEventMouseButton):
 	ev.button_index = mb.button_index # MouseButton.MOUSE_BUTTON_LEFT
 	ev.button_mask = mb.button_mask  # MouseButtonMask.MOUSE_BUTTON_MASK_LEFT #
 	var new_button := last_canvas_item as BaseButton
-
 
 	var new_control := last_canvas_item as Control
 	#if new_control != null:
@@ -187,7 +194,6 @@ func handle_mouse_button(mb: InputEventMouseButton):
 		var viewport = last_canvas_item.get_viewport()
 		if viewport:
 			# This doesn't seem to work...
-			print("GP " + str(ev.global_position))
 			viewport.push_input(ev, true)
 			#var ev2 := InputEventAction.new()
 			#ev2.action = &"ui_accept"
