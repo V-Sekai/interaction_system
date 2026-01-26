@@ -49,7 +49,7 @@ func handle_mouse_motion(global_pos: Vector2):
 	var up_vec := ray_normal.cross(right_vec)
 	var from_to_basis := Basis(right_vec, up_vec, -ray_normal)
 
-	_mouse_controller.set_pose(&"pointer", Transform3D(from_to_basis, position3D), Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	_mouse_controller.set_pose(&"aim", Transform3D(from_to_basis, position3D) * Transform3D(Basis.IDENTITY, Vector3(-0.005, -.01, -0.1)), Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
 	## (camera.global_transform, camera.near, ray_origin, ray_normal)
 
 
