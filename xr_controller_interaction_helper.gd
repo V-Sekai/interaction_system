@@ -21,7 +21,8 @@ func _ready() -> void:
 
 func _tracker_added(tracker_name: StringName, type: int):
 	var tracker: XRControllerTracker = XRServer.get_tracker(tracker_name) as XRControllerTracker
-	if tracker.type != XRServer.TRACKER_CONTROLLER:
+	# Note: XRHandTracker is not XRControllerTracker
+	if tracker == null or tracker.type != XRServer.TRACKER_CONTROLLER:
 		return
 	var xr_action_host: xr_action_host_class
 	if trackers.has(tracker_name):
@@ -48,7 +49,7 @@ func _tracker_added(tracker_name: StringName, type: int):
 
 func _tracker_removed(tracker_name: StringName, type: int):
 	var tracker: XRControllerTracker = XRServer.get_tracker(tracker_name) as XRControllerTracker
-	if tracker.type != XRServer.TRACKER_CONTROLLER:
+	if tracker == null or tracker.type != XRServer.TRACKER_CONTROLLER:
 		return
 	if not trackers.has(tracker_name):
 		push_error("_tracker_removed for unknown tracker " + str(tracker_name))
