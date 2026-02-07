@@ -56,108 +56,130 @@ func register_canvas(cp: canvas_plane_class):
 	# TODO: figure out how to improve data structure
 	# TODO: it might be nice to know if you are over a canvas and show a different mouse cursor or pointer.
 
-var mouse_global_pos: Vector2
-
-var last_coord: Vector2
-var last_canvas_item: CanvasItem
-var focused_control: Control
-
 # Called every frame. 'delta' is the elapsed time since the previous frame.
 func _process(delta: float) -> void:
 	pass
 
-func mouse_moved() -> void:
-	#var position2D: Vector2 = get_viewport().get_mouse_position()
-	var position2D: Vector2 = mouse_global_pos
-	var camera: Camera3D = get_viewport().get_camera_3d()
-	var dropPlane := camera.global_transform * Plane(Vector3(0, 0, -1), camera.near)
-	var position3D := dropPlane.intersects_ray(
-		camera.project_ray_origin(position2D),
-		camera.project_ray_normal(position2D))
-	#print(position3D)
-	#print(camera.project_ray_origin(position2D))
-	(get_child(0) as Node3D).global_position = position3D
-	var top_two = lasso_db.calc_top_two_snapping_power(
-		Transform3D(Basis.looking_at(camera.project_ray_normal(position2D)), position3D),
-		null, 0.01, 0.01, false, 0.5)
-	var main_3d_anchor: canvas_3d_anchor = null
-	if top_two[0] != null:
-		main_3d_anchor = top_two[0].origin as canvas_3d_anchor
-	if main_3d_anchor != null:
-		var ci: CanvasItem = main_3d_anchor.canvas_item
-		var viewport: Viewport
-		if ci != null:
-			viewport = ci.get_viewport()
-		if ci != null and viewport != null:
-			var center = ci.get_global_transform().origin
+
+func register_action_host(action_host: Node3D):
+	pass
+
+func unregister_action_host(action_host: Node3D):
+	pass
+
+const LassoQuery = lassodb_class.LassoQuery
+const LassoPOI = lassodb_class.PointOfInterest
+
+func query_pointer_3d(query: LassoQuery) -> bool:
+	return lasso_db.query(query)
+
+func get_canvas_plane_from_poi(poi: LassoPOI) -> canvas_plane_class:
+	if poi != null:
+		var main_3d_anchor := poi.origin as canvas_3d_anchor
+		if main_3d_anchor != null:
+			return main_3d_anchor.spatial_canvas
+	return null
+
+func get_canvas_item_from_poi(poi: LassoPOI) -> CanvasItem:
+	if poi != null:
+		var main_3d_anchor := poi.origin as canvas_3d_anchor
+		if main_3d_anchor != null:
+			return main_3d_anchor.canvas_item
+	return null
+
+func get_position_on_canvas_plane(sc: canvas_plane_class, poi_position_3d: Vector3) -> Vector2:
+	var center_3d := poi_position_3d * sc.global_transform / (sc.canvas_scale * 0.5)
+	var center := Vector2(center_3d.x, center_3d.y) + Vector2(sc.canvas_size.x, 1.0 - sc.canvas_size.y) * Vector2(sc.canvas_anchor_x, sc.canvas_anchor_y)
+	center = Vector2(0.25 + center.x, 1.25 - center.y)
+	return center
+
+func handle_pointer_moved_2d(last_canvas_item: CanvasItem, new_canvas_item: CanvasItem, pos_2d: Vector2) -> void:
+	if new_canvas_item != null:
+		var viewport: Viewport = new_canvas_item.get_viewport()
+		if viewport != null:
 			var event := InputEventMouseMotion.new()
-			event.set_global_position(center)
+			event.global_position = pos_2d.floor()
+			event.position = pos_2d.floor()
+			#print(center)
 			event.set_relative(Vector2(0,0))  # should this be scaled/warped?
 			event.set_button_mask(0)
-			event.set_pressure(0.5)
+			event.set_pressure(1.0)
 
 			if viewport:
-				viewport.push_input(event)
-			if ci != last_canvas_item:
+				viewport.push_input(event, true)
+			if false: # ci != last_canvas_item:
 				var last_control := last_canvas_item as Control
 				if last_control != null:
 					#last_control.mouse_exited.emit()
 					last_control.notify_thread_safe(Control.NOTIFICATION_MOUSE_EXIT)
-				var new_control := ci as Control
+				var new_control := new_canvas_item as Control
 				if new_control != null:
 					#new_control.mouse_entered.emit()
 					new_control.notify_thread_safe(Control.NOTIFICATION_MOUSE_ENTER)
-					
-			last_canvas_item = ci
-			last_coord = center
 	else:
 		var last_control := last_canvas_item as Control
 		if last_control != null:
 			last_control.notify_thread_safe(Control.NOTIFICATION_MOUSE_EXIT)
 			#last_control.mouse_exited.emit()
-			last_canvas_item = null
-		
-
-var event_index: int = get_instance_id()
 
 
-func handle_mouse_motion(global_pos: Vector2):
-	mouse_global_pos = global_pos
-	mouse_moved()
+func mouse_motion_to_xform(global_pos: Vector2) -> Transform3D:
+	#var position2D: Vector2 = get_viewport().get_mouse_position()
+	var position2D: Vector2 = global_pos
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	var ray_origin: Vector3 = camera.project_ray_origin(position2D)
+	var ray_normal: Vector3 = camera.project_ray_normal(position2D)
 
-func handle_mouse_button(mb: InputEventMouseButton):
-	var center = last_coord # last_canvas_item.get_global_transform().origin
+	var dropPlane := camera.global_transform * Plane(Vector3(0, 0, -1), camera.near)
+	var position3Dv: Variant = dropPlane.intersects_ray(ray_origin, ray_normal)
+	if typeof(position3Dv) != TYPE_VECTOR3:
+		print("Fail raycast")
+		return Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
+	var position3D := position3Dv as Vector3
+	return Transform3D(Basis.looking_at(ray_normal), position3D)
+
+
+# FIXME: We need to allow multiple mouse cursors, which Godot's input system is not designed for.
+# So we should ask the caller to pass in the coordinate for each event
+# And delegate our own MOUSE_ENTERED and MOUSE_EXITED signals for each control.
+
+# For example, a user should be able to select a different slider with each hand.
+func handle_mouse_button(last_canvas_item: CanvasItem, mb: InputEventMouseButton):
 	var ev := InputEventMouseButton.new()
-	ev.set_global_position(center)
+	ev.global_position = mb.global_position
+	ev.position = mb.position
 	#ev.set_relative(Vector2(0,0))  # should this be scaled/warped?
 	ev.double_click = mb.double_click
 	ev.factor = mb.factor
 	ev.pressed = mb.pressed
 	ev.canceled = mb.canceled
-	ev.button_index = mb.button_index
-	ev.set_button_mask(mb.button_mask)
+	ev.button_index = mb.button_index # MouseButton.MOUSE_BUTTON_LEFT
+	ev.button_mask = mb.button_mask  # MouseButtonMask.MOUSE_BUTTON_MASK_LEFT #
 	var new_button := last_canvas_item as BaseButton
 
 	var new_control := last_canvas_item as Control
+	#if new_control != null:
+	#	var viewport := new_control.get_viewport()
+	#	if viewport:
+	#		viewport.push_input(ev, true)
 	if new_control != null:
-		if focused_control != new_control:
-			if focused_control != null:
-				focused_control.notify_thread_safe(Control.NOTIFICATION_FOCUS_EXIT)
-				#focused_control.focus_exited.emit()
-			# new_control.notify_thread_safe(Control.NOTIFICATION_FOCUS_ENTER)
-			new_control.grab_focus()
-			new_control.grab_click_focus()
-			#new_control.focus_entered.emit()
-			focused_control = new_control
+		#if false: ####focused_control != new_control:
+		#	if focused_control != null:
+		#		focused_control.notify_thread_safe(Control.NOTIFICATION_FOCUS_EXIT)
+		#		#focused_control.focus_exited.emit()
+		#	# new_control.notify_thread_safe(Control.NOTIFICATION_FOCUS_ENTER)
+		#	new_control.grab_focus()
+		#	new_control.grab_click_focus()
+		#	#new_control.focus_entered.emit()
+		#	focused_control = new_control
 		var viewport = last_canvas_item.get_viewport()
 		if viewport:
-			# This doesn't seem to work...
-			#viewport.push_input(ev)
-			var ev2 := InputEventAction.new()
-			ev2.action = &"ui_accept"
-			ev2.pressed = mb.pressed
-			ev2.event_index = event_index
-			viewport.push_input(ev2)
+			viewport.push_input(ev, true)
+			#var ev2 := InputEventAction.new()
+			#ev2.action = &"ui_accept"
+			#ev2.pressed = mb.pressed
+			#ev2.event_index = event_index
+			#viewport.push_input(ev2)
 		#ev.set_global_position(center)
 		#ev.set_relative(Vector2(0,0))  # should this be scaled/warped?
 		#ev.double_click = mb.double_click
@@ -175,16 +197,7 @@ func handle_mouse_button(mb: InputEventMouseButton):
 			#if ev.pressed:
 				#print(InputMap.action_get_events(&"ui_accept"))
 				#viewport.push_input(InputMap.action_get_events(&"ui_accept")[0])
-	elif focused_control != null:
-		focused_control.notify_thread_safe(Control.NOTIFICATION_FOCUS_EXIT)
-		focused_control = null
-		#focused_control.focus_exited.emit()
-
-
-func _input(event: InputEvent):
-	var me := event as InputEventMouseMotion
-	if me != null:
-		self.handle_mouse_motion(me.global_position)
-	var mb := event as InputEventMouseButton
-	if mb != null:
-		self.handle_mouse_button(mb)
+	#elif focused_control != null:
+	#	focused_control.notify_thread_safe(Control.NOTIFICATION_FOCUS_EXIT)
+	#	focused_control = null
+	#	#focused_control.focus_exited.emit()
